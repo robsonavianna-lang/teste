@@ -28,3 +28,17 @@ Atenção: os mapas de *torque monitoring* (segurança) precisam acompanhar os d
 3. Espaço livre para trampolins/slots (nesta família: `0xC3` depois do código; confirmar no arquivo da F30).
 4. Checksum/assinatura (não verificado).
 5. Confirmar que o arquivo é original (etiqueta ORIGINAL no StageX ou comparação com outra leitura).
+
+## Variáveis de RAM (sem A2L) — resultado da busca de gatilho
+Método: para cada mapa com referência exata no código, listar as variáveis de RAM lidas nas ~45 instruções antes da leitura e
+agrupar pela unidade dos eixos (`ghidra/var_by_unit.py`). Base `a0` = `0xD00079D8` (setada no boot).
+
+| Variável | Evidência | Confiança |
+|---|---|---|
+| `0xD00000B2` = rotação (RPM) | aparece antes de 140 mapas; 68% dos mapas com eixo RPM; eixos típicos %×RPM | **alta** |
+| `0xD0000118` = temperatura (deg C) | 56% dos mapas com eixo deg C; comparada com limiar no launch control | média |
+| `0xD0005144` = pedal ou velocidade | em 12 dos 20 mapas "Engine torque request" (eixos % × km/h); não distingue qual dos dois | **baixa/ambígua** |
+| `0xD0009CF0` = pedal (?) | comparada com "Minimum pedal position for launch control" (`0x18662C`) em `0x80245D8C` | média |
+| Freio, botões do piloto | **não encontrados** (chegam por CAN) | — |
+
+Sem leitura de RAM no carro (ETK/XCP/BDM) ou A2L, não há como confirmar pedal/velocidade/freio/piloto.
