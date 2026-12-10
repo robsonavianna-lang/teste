@@ -1,36 +1,41 @@
 #!/usr/bin/env python3
-"""Gerador de multimapa (perfil Polo 1.0 TSI, SW 10SW025758).
+"""Gerador de multimapa. Modelos: polo (1.0 TSI, SW 10SW025758) e toro (SW 10SW074202).
 
 Uso:
-  python3 gerador.py build-profile --ori ORI.bin --ref MULTIMAPA.bin --csv LISTA.csv --out polo/
+  python3 gerador.py build-profile --modelo polo --ori ORI.bin --ref MULTIMAPA.bin --csv LISTA.csv --out polo/
       (uma vez só) extrai da referência APENAS a infraestrutura do multimapa
-      e preenche as posições 1-3 com cópias do mapa de fábrica.
-  python3 gerador.py gerar --ori ORI.bin --perfil polo/ --out saida/
+      e preenche as demais posições com cópias do mapa de fábrica.
+  python3 gerador.py gerar --modelo polo --ori ORI.bin --perfil polo/ --out saida/
       aplica o perfil num ORI do mesmo software e gera .bin + .csv do WinOLS.
 Somente a biblioteca padrão do Python é usada.
 """
 import argparse, csv, hashlib, json, os, shutil, sys
 
-# Regiões do arquivo que pertencem à infraestrutura (ganchos, código, config, slots).
-# Tudo fora disso (ex.: 0x1EB000-0x275000) são edições de tune da referência e NÃO são copiadas.
-INFRA = [(0x017F01, 0x018000),   # bloco de assinatura que o código confere
-         (0x018000, 0x1E4000),   # ganchos (J) no código original
-         (0x1E4000, 0x1EB000),   # trampolins e rotina de troca
-         (0x23E480, 0x240726),   # slots das posições 1-3 dos mapas de ignição (área livre no ORI)
-         (0x275000, 0x280000)]   # config, tabelas e slots
-SW_ID = b"10SW02575800000000"
-
+# Por modelo: identificação do software, tamanho, regiões de infraestrutura e nomes das posições.
+# Tudo fora das regiões de infra (ex.: edições de tune da referência) NÃO é copiado.
+MODELOS = {
+  "polo": {"sw": b"10SW02575800000000", "len": 0x280000, "fab": "POSICAO 4", "filtro": "POSICAO",
+           "pos": lambda f: f.split("\\")[1][:9], "nome": "POLO",
+           "infra": [(0x017F01, 0x018000),   # bloco de assinatura que o código confere
+                     (0x018000, 0x1E4000),   # ganchos (J) no código original
+                     (0x1E4000, 0x1EB000),   # trampolins e rotina de troca
+                     (0x23E480, 0x240726),   # slots das posições 1-3 dos mapas de ignição
+                     (0x275000, 0x280000)]}, # config, tabelas e slots
+  "toro": {"sw": b"10SW0742021618G07C", "len": 0x400000, "fab": "Mapa 1 (ATUAL)", "filtro": "\\Mapa ",
+           "pos": lambda f: f.split("\\")[1], "nome": "TORO",
+           "infra": [(0x000000, 0x1EB000)]},  # ganchos, código, tabelas de ponteiros e slots
+}
 def sha(b): return hashlib.sha1(b).hexdigest()
 def esz(org): return 1 if org == "eByte" else 2
 
-def load_maps(csv_path):
+def load_maps(csv_path, M):
     rows = list(csv.DictReader(open(csv_path, encoding="latin-1"), delimiter=";"))
     maps = []
     for r in rows:
-        if "POSICAO" not in r["FolderName"]:
+        if M["filtro"] not in r["FolderName"]:
             continue
         cols, rws = int(r["Columns"]), int(r["Rows"])
-        m = {"pos": r["FolderName"].split("\\")[1][:9], "name": r["Name"],
+        m = {"pos": M["pos"](r["FolderName"]), "name": r["Name"],
              "data": (int(r["Fieldvalues.StartAddr"]), cols * rws * esz(r["DataOrg"]))}
         for ax, n in (("X", cols), ("Y", rws)):
             if r[f"Axis{ax}.DataSrc"] == "eRom" and int(r[f"Axis{ax}.DataAddr"]) > 0:
@@ -49,42 +54,43 @@ def runs(a, b, lo, hi):
         else: i += 1
     return out
 
-def build_profile(ori, ref, csv_path, outdir):
+def build_profile(M, ori, ref, csv_path, outdir):
     o, r = open(ori, "rb").read(), bytearray(open(ref, "rb").read())
-    assert len(o) == len(r) == 0x280000, "tamanho inesperado (esperado 2,5 MB)"
-    assert SW_ID in o, "o ORI não é o SW 10SW025758"
-    maps = load_maps(csv_path)
+    assert len(o) == len(r) == M["len"], "tamanho inesperado"
+    assert M["sw"] in o, "o ORI não é o software deste modelo"
+    maps = load_maps(csv_path, M)
     bypos = {}
     for m in maps: bypos.setdefault(m["pos"], []).append(m)
-    assert {k: len(v) for k, v in bypos.items()} == {f"POSICAO {i}": 59 for i in (1, 2, 3, 4)}
-    # Checagem: a posição 4 do CSV tem que ser idêntica ao ORI
-    for m in bypos["POSICAO 4"]:
+    assert len(bypos) == 4 and {len(v) for v in bypos.values()} == {59} and M["fab"] in bypos, "CSV inesperado"
+    fab = M["fab"]; outras = [p for p in bypos if p != fab]
+    # Checagem: a posição de fábrica do CSV tem que ser idêntica ao ORI
+    for m in bypos[fab]:
         for k in ("data", "X", "Y"):
             if k in m:
                 a, n = m[k]; assert r[a:a+n] == o[a:a+n], f"P4 difere do ORI: {m['name']}"
-    # Posições 1-3 := cópia do mapa de fábrica (dados e eixos)
-    for p in ("POSICAO 1", "POSICAO 2", "POSICAO 3"):
-        for m4, mp in zip(bypos["POSICAO 4"], bypos[p]):
+    # Demais posições := cópia do mapa de fábrica (dados e eixos)
+    for p in outras:
+        for m4, mp in zip(bypos[fab], bypos[p]):
             for k in ("data", "X", "Y"):
                 if k in m4 and k in mp:
                     assert m4[k][1] == mp[k][1], f"geometria difere: {mp['name']}"
                     a4, n = m4[k]; ap, _ = mp[k]
                     r[ap:ap+n] = o[a4:a4+n]
     patches = []
-    for lo, hi in INFRA:
+    for lo, hi in M["infra"]:
         for s, e in runs(o, r, lo, hi):
             patches.append({"off": s, "ori": o[s:e].hex(), "new": bytes(r[s:e]).hex()})
     os.makedirs(outdir, exist_ok=True)
-    json.dump({"sw": SW_ID.decode(), "ori_sha1": sha(o), "len": len(o), "patches": patches},
+    json.dump({"sw": M["sw"].decode(), "ori_sha1": sha(o), "len": len(o), "patches": patches},
               open(os.path.join(outdir, "perfil.json"), "w"))
     shutil.copy(csv_path, os.path.join(outdir, "lista_winols.csv"))
     print(f"perfil: {len(patches)} trechos, {sum(len(p['new'])//2 for p in patches)} bytes -> {outdir}")
 
-def gerar(ori, perfil, outdir):
+def gerar(M, ori, perfil, outdir):
     o = bytearray(open(ori, "rb").read())
     P = json.load(open(os.path.join(perfil, "perfil.json")))
-    if len(o) != P["len"] or SW_ID not in o:
-        sys.exit("ERRO: este ORI não é o software do perfil (10SW025758, 2,5 MB). Nada foi gerado.")
+    if len(o) != P["len"] or M["sw"] not in o or P["sw"].encode() != M["sw"]:
+        sys.exit(f"ERRO: este ORI não é o software do perfil ({M['sw'].decode()}). Nada foi gerado.")
     if sha(bytes(o)) != P["ori_sha1"]:
         print("AVISO: o ORI tem outro hash que o do perfil; vou conferir cada trecho antes de aplicar.")
     for p in P["patches"]:                      # confere TODOS antes de gravar qualquer um
@@ -94,14 +100,16 @@ def gerar(ori, perfil, outdir):
     for p in P["patches"]:
         a = p["off"]; b = bytes.fromhex(p["new"]); o[a:a+len(b)] = b
     os.makedirs(outdir, exist_ok=True)
-    nb, nc = os.path.join(outdir, "POLO_MULTIMAPA.bin"), os.path.join(outdir, "POLO_MULTIMAPA_WinOLS.csv")
+    nb, nc = (os.path.join(outdir, f"{M['nome']}_MULTIMAPA.bin"), os.path.join(outdir, f"{M['nome']}_MULTIMAPA_WinOLS.csv"))
     open(nb, "wb").write(o); shutil.copy(os.path.join(perfil, "lista_winols.csv"), nc)
     print("gerado:", nb, sha(bytes(o))[:12]); print("gerado:", nc)
     print("LEMBRETE: corrija o checksum no WinOLS antes de gravar na ECU.")
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); sp = ap.add_subparsers(dest="c", required=True)
-    b = sp.add_parser("build-profile"); b.add_argument("--ori"); b.add_argument("--ref"); b.add_argument("--csv"); b.add_argument("--out")
-    g = sp.add_parser("gerar"); g.add_argument("--ori"); g.add_argument("--perfil"); g.add_argument("--out")
-    a = ap.parse_args()
-    build_profile(a.ori, a.ref, a.csv, a.out) if a.c == "build-profile" else gerar(a.ori, a.perfil, a.out)
+    b = sp.add_parser("build-profile"); b.add_argument("--modelo", required=True, choices=MODELOS)
+    b.add_argument("--ori"); b.add_argument("--ref"); b.add_argument("--csv"); b.add_argument("--out")
+    g = sp.add_parser("gerar"); g.add_argument("--modelo", required=True, choices=MODELOS)
+    g.add_argument("--ori"); g.add_argument("--perfil"); g.add_argument("--out")
+    a = ap.parse_args(); M = MODELOS[a.modelo]
+    build_profile(M, a.ori, a.ref, a.csv, a.out) if a.c == "build-profile" else gerar(M, a.ori, a.perfil, a.out)
