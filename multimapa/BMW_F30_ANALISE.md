@@ -2,7 +2,7 @@
 
 Arquivos: `BMW_320_F30_2015_POPS_SPORT.bin` + `BMW_320_F30_2015_POPS_SPORT_WINOLS.csv` (498 mapas, exportado do StageX).
 IDs: calibração `9VT9G40B`, ASW `MEVD17.2.9-CB_L6C-D6.2.0_G.5.18.1`, `10SW017243`.
-O nome indica **remap** ("POPS SPORT"): o "Mapa 1" herdaria esse tune.
+Original x remap: **não confirmado**. Eu havia inferido remap só pelo nome ("POPS SPORT"), mas os mapas de som em modo Sport existem de fábrica. O dono acredita que é original (o StageX mostra uma etiqueta "ORIGINAL" no projeto, como no Toro). O zip reenviado tem o mesmo hash (`f7a2645132d7`).
 
 ## CSV x BIN
 Eixos do CSV monotônicos: F30 = 79% (220/279); 128i = 18% (51/279). O CSV é da F30, não da 128i.
@@ -27,3 +27,4 @@ Atenção: os mapas de *torque monitoring* (segurança) precisam acompanhar os d
 2. Escolher o conjunto de mapas por posição (ou todos os 498).
 3. Espaço livre para trampolins/slots (nesta família: `0xC3` depois do código; confirmar no arquivo da F30).
 4. Checksum/assinatura (não verificado).
+5. Confirmar que o arquivo é original (etiqueta ORIGINAL no StageX ou comparação com outra leitura).
