@@ -79,6 +79,12 @@ Tabela posição→slot: N=2: `[0,255]`; N=3: `[0,1,255]`; N=4: `[0,1,2,255]`.
 ### O que NÃO sei
 - Significado exato dos registradores `0xB0002CC1` e `0xB000205C` no TC1797 (conferir no manual) e qual botão/sensor é cada bit.
 
+## 2b. Acionamento (informado pelo dono)
+Troca = **pé no freio + botão do piloto automático**. Isso bate com o código:
+- **Toro:** `bit0` do byte `0xB0002CC1` é o enabler (freio pressionado) e os demais bits são botões do piloto: `bit1` = próxima posição, bits 2–4 = posição anterior. Falta confirmar qual botão é cada bit (ex.: RES/+ e SET/−/CANCEL).
+- **Polo:** `0xD000A59A` bit 3 = trava (freio) e `0xD00090A4` = estado do piloto (64–127 anterior, 128–191 próxima). É a mesma ideia, ainda **sem confirmação** de que seja o piloto automático.
+- Não consegui confirmar o significado de `0xB000205C` < 300 no Toro (pode ser uma condição de segurança extra, como velocidade ou pedal) **[inferência: não confirmado]**.
+
 ## 3. Pontos em comum
 Ambos: troca por borda de um sinal, trava de segurança no Polo, feedback pela mesma ideia de "agulha × 2000", checagem de assinatura com falha segura para o mapa de fábrica.
 
