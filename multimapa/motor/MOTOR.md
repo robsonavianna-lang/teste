@@ -53,3 +53,11 @@ python3 toro.py --ori ORI.bin --csv LISTA.csv --out saida/                      
 python3 valida_toro.py ORI.bin saida/TORO_MULTIMAPA_PROPRIO.bin LISTA.csv                    # precisa de `pip install unicorn`
 python3 valida_lookup.py saida/TORO_MULTIMAPA_PROPRIO.bin LISTA.csv
 ```
+
+## Próximo: Polo 1.0 TSI (SW 10SW025758) — reconhecimento já feito
+
+* O multimapa de referência do Polo mexe em ~205 pontos `ld.a aD,[a9]off1` (carga do **ponteiro-base de um grupo de mapas**), trocados por `j` para trampolins.
+* Só **12 literais distintos** (`off1` = 0x280, 0x284, 0x5E8, 0x4D8, 0xC20, 0x82C, 0x820, 0xAE8, 0xC38, 0xC18, 0xC30, 0xC34),
+  ou seja o stub do motor próprio terá **12 ponteiros** na RAM (não 59 como na Toro) — a troca é por grupo, não por mapa.
+* Falta: descobrir, pela tabela de literais do Polo, a base e a extensão de cada grupo (para copiar o bloco inteiro mantendo os offsets
+  relativos), achar o gatilho no ORI (freio/piloto), e gerar bin + CSV. Mesma validação por emulação.
