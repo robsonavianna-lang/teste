@@ -23,7 +23,7 @@ boost calc 16/18, air charge 15/15, lambda 12/13, pops&bangs 12/12, cames 28/28 
 Atenção: os mapas de *torque monitoring* (segurança) precisam acompanhar os de torque limiters, senão a ECU pode entrar em limp.
 
 ## Pendências
-1. Gatilho (freio + botão do piloto): sinais vêm por CAN; precisa de A2L/DAMOS ou datalog.
+1. Gatilho (freio + botão do piloto): **não identificado** só pelo arquivo (sinais entram pelo PCP; ver `bmw/GATILHO_F30.md`: tabela de 667 sinais, 9 entradas por fio, variáveis prováveis). Precisa de datalog ou A2L/DAMOS.
 2. Escolher o conjunto de mapas por posição (ou todos os 498).
 3. Espaço livre para trampolins/slots (nesta família: `0xC3` depois do código; confirmar no arquivo da F30).
 4. Checksum/assinatura (não verificado).

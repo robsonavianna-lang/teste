@@ -33,3 +33,8 @@ python3 gerador_f30.py --ori BMW_320_F30_2015_POPS_SPORT.bin --out saida/ --test
 python3 validar_f30.py BMW_320_F30_2015_POPS_SPORT.bin saida/F30_GANCHOS_v1_INERTE.bin <listagem_ghidra.txt>
 ```
 (`listagem_ghidra.txt` vem de `../ghidra/dumpall.py`.) Requer `pip install unicorn`.
+
+## Posições 2–4 (desenho) e busca do gatilho
+- `posicoes_f30.py` gera `saida/F30_PREVIEW_4POS.bin` + `saida/F30_PREVIEW_4POS_WinOLS.csv` (251 mapas × 4 posições + 247 mapas "Comum"). Os slots das posições 2–4 são cópias de fábrica em área livre; **nada aponta para eles**, então o comportamento continua igual ao original. É só para ver o layout no WinOLS. Não é multimapa funcional.
+- `GATILHO_F30.md`: resultado da busca por freio/piloto (não identificados), tabela de 667 sinais recebidos (`saida/rx_destinos_f30.csv`), entradas digitais por fio e variáveis prováveis.
+- `re/`: scripts de análise (índice de RAM, tabela de sinais). Rodam sobre `f30_code.txt` (desmontagem linear do Ghidra).

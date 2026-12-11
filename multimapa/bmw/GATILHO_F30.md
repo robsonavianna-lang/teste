@@ -1,0 +1,47 @@
+# F30 (MEVD17.2.9) — busca do gatilho (freio + piloto)
+
+Resultado curto: **freio e botões do piloto NÃO foram identificados** só pelo arquivo. O que foi provado, o que é provável e como fechar o resto está abaixo.
+
+## Por que freio/piloto não aparecem no código
+- Os sinais de barramento (PT-CAN/FlexRay) não são escritos pelo código TriCore: o código lê variáveis de RAM (`0xD0003xxx`) que nunca são gravadas por nenhuma instrução. Quem grava é o **PCP** (coprocessador de comunicação do TC1797), cujo programa não está nas regiões que desmontei. Por isso `0xD0003D5A` (velocidade, 68 leitores), `0xD0006384` etc. têm 0 escritas visíveis.
+- Não há DBC público da F30 (só E8x/E9x). A F-series usa PT-CAN + FlexRay.
+- O arquivo não tem nomes (nenhuma string de sinal).
+
+## O que foi achado de concreto
+### 1. Tabela de 667 sinais recebidos (`0x35C70–0x38C50` do arquivo)
+Entrada de 0x28 bytes: `+0x00 ptr, +0x04 fn=0x8002E8D6, +0x08 flagvar, +0x0C 0xFFFF, +0x10 destino RAM, +0x14 {flags, bit inicial, tamanho, 0}, …`.
+Lista completa em `saida/rx_destinos_f30.csv` (endereço RAM, bit inicial, tamanho). Serve para um datalog: o freio e o botão do piloto **estão** entre esses 667 destinos (ou nos 9 bits de fio abaixo).
+Não há ID de mensagem na tabela, então não dá para dizer qual é qual sem observar o carro.
+
+### 2. Entradas digitais ligadas por fio (rotina de amostragem em `0x803228FE`)
+| Porta (bit) | Bit de RAM |
+|---|---|
+| `0xF0000D24` b0 | `0xD00014E8` b7 |
+| `0xF0000D24` b2 | `0xD00014FB` b1 |
+| `0xF0000D24` b3 | `0xD00014E0` b7 |
+| `0xF0000D24` b15 | `0xD000155A` b3 |
+| `0xF0001224` b14 | `0xD00014B0` b2 |
+| `0xF0001224` b15 | `0xD0001544` b0 |
+| `0xF0001324` b0 | `0xD00015A8` b0 |
+| `0xF0001324` b5 | `0xD00014A4` b7 |
+| função `0x800D3064` | `0xD0001582` b1 |
+O freio (BLS/BLTS) pode estar aqui, mas nenhum consumidor prova qual. O grupo `0xD00014B0`b2 + `0xD0001544`b0 + `0xD00015A8`b0 é lido junto por uma função com checagem de plausibilidade e debounce (`0x802FFF42–0x80300478`) — padrão de interruptor duplo, mas **não provado** que seja o freio.
+
+### 3. Variáveis de processo (base `a0 = 0xD00079D8`)
+| Sinal | Endereço | Evidência | Confiança |
+|---|---|---|---|
+| Rotação | `0xD00000B2` | 140 mapas, eixo RPM | alta |
+| Pedal | `0xD0009CF0` | comparado com 2 limiares de "pedal mínimo do launch control" (`0x18662C/0x186630`) e outro em `0x8018AF92` | média-alta |
+| Velocidade | `0xD0003D5A` / `0xD0003D5E` | launch control só arma com `0xD0003D5A == 0` e compara `0xD0003D5E` com velocidade máxima; 68/77 leitores | média |
+| Modo de condução (Eco/Comfort/Sport) | `0xD000ACE7` ← `0xD0003C4D` (sinal RX de 4 bits, bit 32 de um frame) | valor 0/1/2/3+ escolhe entre 4 entradas da tabela "escala de autonomia do display em modo SPORT" (`0x18D2BF`) | média |
+| Status do DSC | `0xD000694D` (calculado de `0xD0003D12`) | usado pelo launch control ("via status do DSC") | média |
+| Modo do câmbio | `0xD0006383` (de `0xD0006384` bits 2/3) | idem ("via modo do câmbio") | média |
+
+## Caminhos para fechar
+A. **Datalog** (o que realmente resolve): ler da ECU, ao vivo, os ~680 endereços de `saida/rx_destinos_f30.csv` + os 9 bits acima, enquanto você: (1) pisa e solta o freio 5×; (2) aperta cada botão do piloto 3×; (3) aperta o botão de modo de condução. Eu comparo os logs e o sinal que muda no instante certo é o gatilho. Precisa de uma ferramenta que leia RAM da MEVD17 (ETK/XCP, BDM, ou logger por OBD/ENET que aceite endereços).
+B. **Gesto sem freio/piloto**, só com sinais já prováveis: ex. 3 toques no botão de modo de condução em ≤2 s com o carro parado (3 toques = ciclo completo, volta ao modo original). Depende de `0xD000ACE7` e `0xD0003D5A` estarem certos — também sem prova até haver um log.
+C. A2L/DAMOS da MEVD17.2.9 (pago/de terceiros). Não vou procurar cópias não autorizadas.
+
+## v2 — pontos já decididos
+- 15 mapas têm dois endereços de referência (`início−4` e `início−2`): o stub da v2 precisa somar `alvo − base` ao ponteiro (o v1 usa o ponteiro puro; é inerte, então não há efeito hoje).
+- Layout das posições 2–4: `posicoes_f30.py` (slots a partir de `0x3A6000`, 49 506 bytes por posição, termina em `0x3CA96C`).
