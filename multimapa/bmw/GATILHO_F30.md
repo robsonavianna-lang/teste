@@ -45,3 +45,21 @@ C. A2L/DAMOS da MEVD17.2.9 (pago/de terceiros). Não vou procurar cópias não a
 ## v2 — pontos já decididos
 - 15 mapas têm dois endereços de referência (`início−4` e `início−2`): o stub da v2 precisa somar `alvo − base` ao ponteiro (o v1 usa o ponteiro puro; é inerte, então não há efeito hoje).
 - Layout das posições 2–4: `posicoes_f30.py` (slots a partir de `0x3A6000`, 49 506 bytes por posição, termina em `0x3CA96C`).
+
+## Atualização — pistas pelo launch control (análise só do arquivo)
+O launch control de fábrica da F30 só arma com **pé no freio + acelerador acima de um limiar + carro parado**, então a função dele
+(`0x80245D2C`) mostra quais variáveis o firmware usa para essas condições:
+
+| Variável | O que é | Confiança |
+|---|---|---|
+| `0xD0009CF0` (int16, 4096 = 100 %) | **pedal do acelerador**: comparado direto com o mapa "Minimum pedal position for launch control" (`0x18662C` = 3276 = 80 %) | **alta** |
+| `0xD00000B2` | rotação | alta |
+| `0xD0003D5A` | velocidade (o launch control exige `== 0`) | média |
+| `0xD0006908` bit0 (cópia do bit1 de `0xD0005935`) | **candidato a freio pressionado** (condição do launch control em câmbio automático; 23 leitores do bit1, vários junto com o bit2 = 2º contato?) | média-baixa |
+| `0xD00058B4` bit0 | candidato a embreagem (o launch control usa no lugar do acima quando `[a0]-0x1089` ≠ 0, provável câmbio manual) | baixa |
+| `0xD0009D2A` | temperatura (byte × 7,5 − 480, em 0,1 °C), não é freio | média |
+
+`0xD0005935` não é escrito por nenhuma instrução TriCore desmontada e não está na tabela de 667 sinais RX: provavelmente vem do PCP.
+Os botões do piloto continuam sem pista (na BMW o piloto automático costuma rodar no DSC, não na DME).
+Gesto que dá para fazer **só com sinais de confiança alta**: ignição ligada, motor desligado (`rpm == 0`), N pisadas até o fundo no
+acelerador escolhem a posição. Freio + piloto exige um datalog (caminho A acima).
