@@ -69,3 +69,25 @@ acelerador escolhem a posição. Freio + piloto exige um datalog (caminho A acim
 O multimapa próprio da F30 foi montado com o gesto escolhido: ignição ligada, motor parado, 3/4/5/6 pisadas
 até o fundo + pausa = P1/P2/P3/P4 (fábrica). Arquivos em `../bmw_proprio/`; motor em `../motor/bmw_f30.py`; detalhes e validação em
 `../motor/MOTOR.md` (seção BMW).
+
+## Correção importante — base `a0` errada (dez/2026)
+A aplicação usa **`a0 = 0xD0009800`** (gravado em `0x800F7F4E` e `0x800F8000`), não `0xD00079D8` (esse é o valor do boot).
+Prova: com `0xD0009800`, os acessos `[a0]` não se sobrepõem aos acessos absolutos (bloco `0xD0000018–0xD00015B3`), e só 1 de 7454 cai num endereço já acessado por ABS.
+Por isso **todo endereço da tabela "Variáveis de processo" acima que veio de `[a0]` está deslocado em −0x1E28**. Índice refeito: `re/ramidx2.py` (14 506 endereços); anotador: `re/anota.py`.
+
+| Sinal | Endereço corrigido | Evidência | Confiança |
+|---|---|---|---|
+| Velocidade | `0xD0005B82` (u16) | launch control exige `== 0`; função de modo usa histerese 2/5 (`0x18C244/0x18C246`); 75 acessos | média-alta |
+| **Modo de condução usado pela DME** | `0xD00088A0` (byte) | índice da tabela de saltos `0x80055FF4` que escolhe os mapas: 0 = padrão (COMFORT), **1 = SPORT** (`0x1B1744`, "boost em SPORT"), **2 = ECO** (`0x1B1810`, "boost em ECO"), 3 = SPORT, 4–6 = outros. Igual no wastegate (`0x8005600C`→`0x1B2D1C` SPORT / `0x1B2E60` ECO) | **alta** |
+| Candidato a freio antigo (`0xD0006908`) | `0xD0008730` bit0 = cópia de `0xD000775D` bit1 = `0xD0001565` bit5 | esse bit só é **ligado** (`0x803461F2`), por checagem de falha (`0x800879FE`) + entrada `0xD00014E8` b7 → é flag travada de diagnóstico, **não é o freio** | descartado |
+| Candidato a embreagem antigo (`0xD00058B4`) | `0xD00076DC` bit0 = `(0xD0003DF5 & 0x22) == 2` | `0xD0003DF5` está na área de sinais de rede | baixa |
+
+### Tabela de sinais de rede, revista
+- São 667 entradas de `0x35C70` até `0x4AAEC` (não só até `0x38C50`). Ferramentas: `re/rxtab2.py`.
+- A tabela mistura sinais **recebidos e enviados**: vários destinos são gravados pelo código (envio) e a maioria não tem nenhum leitor direto no código TriCore.
+- Não há ID de mensagem: procurei IDs no formato do MultiCAN (`ID<<18`) e em tabelas de 16 bits; nada utilizável.
+- Candidato fraco a alavanca do piloto: mensagem com CRC + contador + sinal de 3 bits em `0xD0003B5C` (bit 12) + 2 bits em `0xD0003AEF` (bit 16). O código em `0x8036198C` testa o valor de 3 bits `== 1 ou == 5`. **Sem prova.**
+
+### Conclusão
+- Botão **certo** só pelo arquivo: o **botão de modo de condução** (`0xD00088A0` muda a cada toque) + carro parado (`0xD0005B82 == 0`).
+- **Freio e alavanca do piloto: só com datalog** no carro (caminho A acima).
