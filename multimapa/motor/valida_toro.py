@@ -6,10 +6,12 @@
     (comparado com um modelo em Python da regra).
  3) o feedback.
  4) cada slot e copia exata do mapa de fabrica.
+ 5) so a area livre + ganchos mudaram.
+ 6) rotina de partida: zera a RAM do multimapa (o startup original nao zera essa faixa).
 uso: valida_toro.py ORI.bin SAIDA.bin LISTA.csv [sitios.json]"""
 import sys, os, json, struct, random
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import toro
+import toro, partida
 from unicorn import *
 from unicorn.tricore_const import *
 
@@ -129,9 +131,12 @@ def main(ori_p, out_p, csv_p, sit_p):
     # ---- 5) so a area livre + 88 ganchos mudaram
     dif = [i for i in range(len(ori)) if ori[i] != out[i]]
     fora = [i for i in dif if not (toro.ROT_ESTADO <= i < toro.AREA_FIM)]
-    alvo = {s["pc"] - toro.BASE + k for s in sitios for k in range(4)} | {toro.GANCHO_ESTADO[0] + k for k in range(4)} | {toro.GANCHO_FEED[0] + k for k in range(4)}
-    print(f"[5] bytes alterados: {len(dif)}; fora da area livre: {len(fora)}; todos dentro dos 88 ganchos: {set(fora) <= alvo}")
+    alvo = {s["pc"] - toro.BASE + k for s in sitios for k in range(4)} | {toro.GANCHO_ESTADO[0] + k for k in range(4)} | {toro.GANCHO_FEED[0] + k for k in range(4)} | {partida.acha_gancho(ori) - toro.BASE + k for k in range(4)}
+    print(f"[5] bytes alterados: {len(dif)}; fora da area livre: {len(fora)}; todos dentro dos 89 ganchos: {set(fora) <= alvo}")
     falhas += not (set(fora) <= alvo)
+    ok, n = partida.valida(novo, R, PC, ori, out, toro.RAM_ESTADO, toro.RAM_FIM, rnd)
+    print(f"[6] rotina de partida: {ok}/{n} ok (zera {toro.RAM_ESTADO:#x}..{toro.RAM_FIM:#x} com lixo na RAM, nada mais; registradores preservados)")
+    falhas += n - ok
     print("RESULTADO:", "TUDO OK" if falhas == 0 else f"{falhas} FALHAS")
     return falhas
 

@@ -1,7 +1,7 @@
 {
  "sha1_ori": "2c71941e3563fabcfacf21bf35d86db683cddde1",
- "sha1_saida": "a4f822b347509fd9ebef8974a00d7c2f53dd4b90",
- "bytes_alterados": 80339,
+ "sha1_saida": "9c3e43663a821d31d36d7ceb339ca1a5d2f011f5",
+ "bytes_alterados": 80415,
  "pontos_de_leitura": 86,
  "mapas": 59,
  "posicoes": 4,
@@ -43,6 +43,11 @@
    "off": "0x1d3ec4",
    "len": 236,
    "o_que": "tabela de ponteiros pos 3"
+  },
+  {
+   "off": "0x1d4000",
+   "len": 72,
+   "o_que": "rotina de partida (zera a RAM do multimapa)"
   },
   {
    "off": "0x1d2000",

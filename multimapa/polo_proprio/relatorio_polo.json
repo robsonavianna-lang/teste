@@ -1,7 +1,7 @@
 {
  "sha1_ori": "dcf474013c53a61cf7a3cb7ee6afdcf0c74805c0",
- "sha1_saida": "41d17cd02b6045195692cbfa773a3d91360ec705",
- "bytes_alterados": 44699,
+ "sha1_saida": "f5a7edccd27c76c6eeaad8ed8db23fc70358b6f2",
+ "bytes_alterados": 44767,
  "pontos_de_leitura_total": 216,
  "pontos_trocados": 213,
  "pontos_nao_trocados": [
@@ -277,8 +277,13 @@
  ],
  "ram": {
   "estado": "0xd001f000",
-  "tabela": "0xd001f100"
+  "tabela": "0xd001f100",
+  "zerada_na_partida": [
+   "0xd001f000",
+   "0xd001f140"
+  ]
  },
+ "gancho_partida": "0x80140ae4",
  "regioes": [
   {
    "off": "0x1e6000",
@@ -494,6 +499,11 @@
    "off": "0x1e5490",
    "len": 48,
    "o_que": "tabela de ponteiros pos 4"
+  },
+  {
+   "off": "0x1e3580",
+   "len": 72,
+   "o_que": "rotina de partida (zera a RAM do multimapa)"
   },
   {
    "off": "0x1e3600",

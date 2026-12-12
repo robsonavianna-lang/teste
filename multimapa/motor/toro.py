@@ -15,7 +15,7 @@ So biblioteca padrao.  Nada e copiado de binarios de terceiros: o ORI e a lista 
 """
 import argparse, csv, json, os, struct, sys, hashlib, re
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import tcasm
+import tcasm, partida
 
 BASE = 0x80000000
 SW_ID = b"10SW0742021618G07C"
@@ -26,10 +26,12 @@ JAN_ENDER, JAN_ARQ = 0x80800000, 0x200000
 # RAM livre (nenhuma referencia no codigo original; confirmado por varredura) -> estado e tabela de ponteiros
 RAM_ESTADO = 0xD001F000
 RAM_TAB = 0xD001F100
+RAM_FIM = 0xD001F200          # fim da faixa zerada na partida (estado + 59 ponteiros)
 N_MAPAS = 59
 # flash livre (preenchimento 0xC3 em 0x1D2000..0x1FFFFF)
 ROT_ESTADO, ROT_FEEDBACK, STUBS, TABS, SLOTS = 0x1D2000, 0x1D2200, 0x1D2400, 0x1D3C00, 0x1D8000
 LIVRE_FIM = 0x200000
+ROT_INI = 0x1D4000            # rotina de partida (depois das tabelas de ponteiros, antes das copias)
 AREA_FIM = 0x1FF000          # ultimos bytes do arquivo tem outro conteudo (nao tocar)
 # ganchos (instrucoes de 4 bytes que viram `j rotina`)
 GANCHO_ESTADO = (0x116FAE, bytes.fromhex("25b1c132"))      # st.b 0xB0002CC1,d1
@@ -210,6 +212,11 @@ def construir(ori_path, csv_path, saida, sitios_json, feedback=True):
     # --- tabelas de ponteiros por posicao (posicao 0 = zeros = original)
     for p in range(N_POS):
         poe(TABS + p * N_MAPAS * 4, b"".join(struct.pack("<I", v) for v in ptr[p]), f"tabela de ponteiros pos {p}")
+    # --- partida: o startup NAO zera a faixa da RAM do multimapa (ver partida.py); zera aqui, antes de qualquer tarefa
+    g_ini = partida.acha_gancho(ori)
+    cod, _ = montar(partida.rotina(RAM_ESTADO, RAM_FIM, g_ini + 4), ROT_INI); assert ROT_INI + len(cod) <= SLOTS
+    poe(ROT_INI, cod, "rotina de partida (zera a RAM do multimapa)")
+    out[g_ini - BASE:g_ini - BASE + 4] = j_para(g_ini, BASE + ROT_INI); log.append((g_ini - BASE, 4, "gancho da partida"))
     # --- rotinas
     cod, _ = montar(rot_estado(feedback), ROT_ESTADO); assert len(cod) <= ROT_FEEDBACK - ROT_ESTADO, len(cod)
     poe(ROT_ESTADO, cod, "rotina de estado")

@@ -1,0 +1,170 @@
+{
+ "sha1_ori": "f7a2645132d76efd063ac90ddae6eab60d59b541",
+ "sha1_saida": "7eb661bbd3b9f1b96954e2d5c0598a375d5caa32",
+ "bytes_alterados": 165682,
+ "mapas_comutaveis": 251,
+ "mapas_comuns": 247,
+ "posicoes": 4,
+ "pontos_de_leitura_trocados": 394,
+ "pontos_extras_alem_do_inicio_do_mapa": [
+  {
+   "pc": "0x8022c6b2",
+   "instrucao": "lea a15,[a15]0x1e6f",
+   "mapa": "Wastegate precontrol position @1B1EA2 12x12",
+   "delta": 1
+  },
+  {
+   "pc": "0x8022c826",
+   "instrucao": "lea a15,[a15]0x3a2d",
+   "mapa": "Wastegate correction factor by ignition angle @1B3A60 12x12",
+   "delta": 1
+  },
+  {
+   "pc": "0x8024da26",
+   "instrucao": "lea a15,[a15]0x34e5",
+   "mapa": "Regulator lower threshold @1B34F8 4x4",
+   "delta": 1
+  },
+  {
+   "pc": "0x8025b758",
+   "instrucao": "lea a15,[a15]0x5fb9",
+   "mapa": "Engine torque reduction factor @1B5FDC 8x8",
+   "delta": 1
+  },
+  {
+   "pc": "0x80279de2",
+   "instrucao": "lea a2,[a15]-0x58aa",
+   "mapa": "Maximum engine power @1BA766 8x1",
+   "delta": 4
+  },
+  {
+   "pc": "0x8028c074",
+   "instrucao": "addi d1,d1,#0x4dd2",
+   "mapa": "Start of injection @194E00 12x10",
+   "delta": 0
+  },
+  {
+   "pc": "0x802b690a",
+   "instrucao": "lea a4,[a4]0x173c",
+   "mapa": "Air mass flow through throttle valve @19177E 12x20",
+   "delta": 2
+  },
+  {
+   "pc": "0x802b8e32",
+   "instrucao": "lea a15,[a15]0x337f",
+   "mapa": "Valve lift setpoint map @1A33D2 20x20",
+   "delta": 1
+  },
+  {
+   "pc": "0x802b917a",
+   "instrucao": "lea a15,[a15]0x303",
+   "mapa": "Intake camshaft setpoint map @1A0326 8x8",
+   "delta": 1
+  },
+  {
+   "pc": "0x802ba096",
+   "instrucao": "lea a15,[a15]0x55e7",
+   "mapa": "Desired boost pressure offset in SPORT mode @1A5602 6x6",
+   "delta": 1
+  },
+  {
+   "pc": "0x802c6224",
+   "instrucao": "addi d15,d15,#-0x45f0",
+   "mapa": "Torque request @1ABA42 12x12",
+   "delta": 2
+  },
+  {
+   "pc": "0x802c6500",
+   "instrucao": "addi d15,d15,#-0x45f0",
+   "mapa": "Torque request @1ABA42 12x12",
+   "delta": 2
+  },
+  {
+   "pc": "0x802e1252",
+   "instrucao": "lea a15,[a15]0x1e6f",
+   "mapa": "Wastegate precontrol position @1B1EA2 12x12",
+   "delta": 1
+  },
+  {
+   "pc": "0x802e2ce6",
+   "instrucao": "lea a15,[a15]0x3a2d",
+   "mapa": "Wastegate correction factor by ignition angle @1B3A60 12x12",
+   "delta": 1
+  }
+ ],
+ "gesto": {
+  "condicao": "rpm < 100 (motor desligado, ignicao ligada)",
+  "pisada": "pedal >= 3277 (80 %) e depois <= 410 (10 %)",
+  "pausa_para_aplicar_s": 1.5,
+  "segurar_cancela_s": 5.0,
+  "pisadas": {
+   "3": "P1",
+   "4": "P2",
+   "5": "P3",
+   "6": "P4 (fabrica)"
+  },
+  "posicao_ao_ligar": "P4 (fabrica)"
+ },
+ "sinais": {
+  "pedal": "0xd0009cf0",
+  "rpm": "0xd00000b2",
+  "relogio": "STM_TIM0 0xf0000210 @ 90000000 Hz"
+ },
+ "ganchos": {
+  "partida": "0x800f8126",
+  "gesto": "0x8036a132"
+ },
+ "ram": {
+  "tabela": "0xd001d200",
+  "estado": "0xd001d600",
+  "fim": "0xd001d640"
+ },
+ "mapas_comuns_que_dividem_bytes_com_um_comutavel": [],
+ "regioes": [
+  {
+   "off": "0x3a5000",
+   "len": 49618,
+   "o_que": "copias posicao 1"
+  },
+  {
+   "off": "0x3b11d2",
+   "len": 49616,
+   "o_que": "copias posicao 2"
+  },
+  {
+   "off": "0x3bd3a2",
+   "len": 49616,
+   "o_que": "copias posicao 3"
+  },
+  {
+   "off": "0x3a4000",
+   "len": 1004,
+   "o_que": "tabela de ponteiros P1"
+  },
+  {
+   "off": "0x3a4400",
+   "len": 1004,
+   "o_que": "tabela de ponteiros P2"
+  },
+  {
+   "off": "0x3a4800",
+   "len": 1004,
+   "o_que": "tabela de ponteiros P3"
+  },
+  {
+   "off": "0x3a4c00",
+   "len": 1004,
+   "o_que": "tabela de ponteiros P4"
+  },
+  {
+   "off": "0x3a0000",
+   "len": 72,
+   "o_que": "rotina de partida (zera a RAM do multimapa)"
+  },
+  {
+   "off": "0x3a0100",
+   "len": 404,
+   "o_que": "rotina do gesto do pedal"
+  }
+ ]
+}

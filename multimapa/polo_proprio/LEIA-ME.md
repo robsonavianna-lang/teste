@@ -25,12 +25,14 @@ Detalhes técnicos, validação e limites em `../motor/MOTOR.md`.
 
 ## Avisos importantes (leia)
 
-* **Nada foi testado em carro nem em bancada.** Só emulação do código TriCore (Unicorn): rotinas, 212 stubs, função real de
+* **Nada foi testado em carro nem em bancada.** Só emulação do código TriCore (Unicorn): rotinas (inclusive a de partida), 212 stubs, função real de
   interpolação do ORI e comparação com a rotina da referência (6000 passos iguais). Teste primeiro na **bancada**, com meio de regravar.
 * **Corrija o checksum** (WinOLS/ferramenta de gravação) antes de gravar — o arquivo muda ~45 KB.
 * O **gesto e os sinais** (byte `0xD00090A4` dos botões, bit 3 de `0xD000A59A` = freio) foram lidos do que a referência consulta;
   nossa rotina reproduz o mesmo comportamento, mas só o teste no carro confirma no seu Polo.
-* O startup precisa zerar a RAM (inicialização de ECC) antes da 1ª chamada da rotina — premissa a confirmar na bancada.
+* **Partida (corrigido nesta versão):** o startup original do Bosch **não** zera a faixa de RAM onde o multimapa guarda a tabela
+  (descoberto ao montar a BMW — os 3 carros têm o mesmo startup). Agora o bin tem uma rotina nossa que zera essa RAM em toda
+  partida, antes de qualquer tarefa (gancho em `0x80140AE4`). Testado em emulação com lixo na RAM. O CSV não mudou.
 * Ao editar as posições 1–3, o **torque monitoring** e demais limitadores precisam acompanhar.
 * **Limitador de velocidade:** dos 10 mapas `Maximum vehicle speed`, **4** (os escalares em `0x2044EC..0x2044F2`, POSICAO 1–3 = cópias)
   são lidos por um caminho de inicialização que este motor ainda **não** troca (a referência de terceiros também não). Os outros 6 e o

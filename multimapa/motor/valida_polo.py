@@ -4,6 +4,7 @@
  2) rotina de estado (ponto 0x8010D218): sequencias aleatorias de gatilho/trava vs modelo em Python (RAM limpa, suja, persistente),
     ponteiro entregue em a15, tabela de ponteiros na RAM, registradores preservados
  3) feedback (valor do conta-giros) vs modelo
+ P) rotina de partida: zera a RAM do multimapa (o startup original nao zera essa faixa)
  4) copias == dados de fabrica (mesmo alinhamento); tabelas de ponteiros; bytes alterados so na area livre + ganchos
  5) lookup REAL (funcao de interpolacao 2-D do ORI, 0x8013A5A0, pelo caminho do ponto 0x8010D218): resultado igual em todas as posicoes
     (e diferente quando editamos a copia = prova de que a copia e realmente lida)
@@ -12,7 +13,7 @@
 uso: valida_polo.py ORI.bin SAIDA.bin LISTA.csv [--ref REF.bin] [--sitios polo_sitios.json]"""
 import sys, os, json, struct, random, argparse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import polo
+import polo, partida
 from unicorn import *
 import unicorn.tricore_const as C
 
@@ -141,6 +142,9 @@ def main(ori_p, out_p, csv_p, sit_p, ref_p):
             if erros < 6: print("FALHA feedback", pos, flag, hex(gate), hex(got), hex(esp), ruim)
     print(f"[3] feedback: {total - erros}/{total} casos ok")
     falhas += erros
+    ok, n = partida.valida(novo, R, PC, ori, out, polo.RAM_ESTADO, polo.RAM_FIM, rnd)
+    print(f"[P] rotina de partida: {ok}/{n} ok (zera {polo.RAM_ESTADO:#x}..{polo.RAM_FIM:#x} com lixo na RAM, nada mais; registradores preservados)")
+    falhas += n - ok
     # ---------------------------------------------------------------- 4) copias, alinhamento, bytes alterados
     ruim = 0; conta = 0
     for p in range(3):
@@ -150,7 +154,8 @@ def main(ori_p, out_p, csv_p, sit_p, ref_p):
     print(f"[4] copias: {conta - ruim}/{conta} identicas ao dado de fabrica (mesmo alinhamento)")
     falhas += ruim
     dif = [i for i in range(len(ori)) if ori[i] != out[i]]
-    alvo = {s["pc"] - polo.BASE + k for s in sitios if s["troca"] for k in range(4)} | {polo.GANCHO_FEED[0] + k for k in range(4)}
+    alvo = {s["pc"] - polo.BASE + k for s in sitios if s["troca"] for k in range(4)} | {polo.GANCHO_FEED[0] + k for k in range(4)} \
+        | {partida.acha_gancho(ori) - polo.BASE + k for k in range(4)}
     fora = [i for i in dif if not (polo.AREA_INI <= i < polo.AREA_FIM)]
     ok5 = set(fora) <= alvo
     print(f"    bytes alterados: {len(dif)}; fora da area livre: {len(fora)}; todos dentro dos {len(alvo) // 4} ganchos: {ok5}")

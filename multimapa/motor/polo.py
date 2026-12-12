@@ -16,7 +16,7 @@ So biblioteca padrao.  O ORI e a lista de mapas (CSV do usuario) sao as unicas e
 """
 import argparse, csv, json, os, re, struct, sys, hashlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import tcasm
+import tcasm, partida
 
 BASE = 0x80000000
 SW_ID = b"10SW025758"
@@ -30,6 +30,8 @@ FATOR_AGULHA = 2000           # feedback: (posicao+1) * 2000
 # --- RAM livre (varredura: so 0xD001FF00+ e usado no topo) -> estado e tabela de ponteiros
 RAM_ESTADO = 0xD001F000       # +0 posicao (0..3) +1 categoria anterior +2 flag "trocou" +4 cookie
 RAM_TAB = 0xD001F100          # 12 palavras
+RAM_FIM = 0xD001F140          # fim da faixa zerada na partida (estado + tabela)
+ROT_INI = 0x1E3580            # rotina de partida (zera RAM_ESTADO..RAM_FIM), antes da rotina de estado
 COOKIE = 0x504F4C31           # 'POL1': RAM suja/nao inicializada -> reinicia o estado
 # --- flash livre (zeros) 0x1E3530..0x1FFF08; usamos 0x1E3600..0x1FF000
 ROT_ESTADO, ROT_FEED, STUBS, TABS, SLOTS = 0x1E3600, 0x1E3900, 0x1E3A00, 0x1E5400, 0x1E6000
@@ -208,6 +210,11 @@ def construir(ori_path, csv_path, saida, sitios_json, feedback=True, pos_inicial
     for p in range(N_POS):
         v = [BASE + slot[p][gi] if p < N_SLOTS else 0 for gi in range(len(grupos))]
         poe(TABS + p * len(grupos) * 4, b"".join(struct.pack("<I", x) for x in v), f"tabela de ponteiros pos {p + 1}")
+    # --- partida: o startup NAO zera a faixa da RAM do multimapa (ver partida.py); zera aqui, antes de qualquer tarefa
+    g_ini = partida.acha_gancho(ori)
+    cod, _ = tcasm.assemble(partida.rotina(RAM_ESTADO, RAM_FIM, g_ini + 4), BASE + ROT_INI); assert len(cod) <= ROT_ESTADO - ROT_INI
+    poe(ROT_INI, cod, "rotina de partida (zera a RAM do multimapa)")
+    out[g_ini - BASE:g_ini - BASE + 4] = j_para(g_ini, BASE + ROT_INI); log.append((g_ini - BASE, 4, "gancho da partida"))
     # --- rotinas
     cod, _ = tcasm.assemble(rot_estado(est["pc"] + 4, pos_inicial - 1), BASE + ROT_ESTADO)
     assert len(cod) <= ROT_FEED - ROT_ESTADO, len(cod)
@@ -250,7 +257,8 @@ def construir(ori_path, csv_path, saida, sitios_json, feedback=True, pos_inicial
            "mapas": len(mapas), "posicoes": N_POS, "posicao_inicial": pos_inicial, "feedback_conta_giros": feedback,
            "eixos_compartilhados_fora_das_regioes": compartilhados,
            "itens_que_tocam_a_borda_de_outro_grupo": sobrepostos,
-           "ram": {"estado": hex(RAM_ESTADO), "tabela": hex(RAM_TAB)},
+           "ram": {"estado": hex(RAM_ESTADO), "tabela": hex(RAM_TAB), "zerada_na_partida": [hex(RAM_ESTADO), hex(RAM_FIM)]},
+           "gancho_partida": hex(g_ini),
            "regioes": [{"off": hex(a), "len": n, "o_que": r} for a, n, r in log if n > 4]}
     json.dump(rel, open(os.path.join(saida, "relatorio_polo.json"), "w"), indent=1)
     return out, mapas, grupos, slot, sitios

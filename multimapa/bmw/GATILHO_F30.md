@@ -63,3 +63,9 @@ O launch control de fábrica da F30 só arma com **pé no freio + acelerador aci
 Os botões do piloto continuam sem pista (na BMW o piloto automático costuma rodar no DSC, não na DME).
 Gesto que dá para fazer **só com sinais de confiança alta**: ignição ligada, motor desligado (`rpm == 0`), N pisadas até o fundo no
 acelerador escolhem a posição. Freio + piloto exige um datalog (caminho A acima).
+
+## Montado (gesto 1)
+
+O multimapa próprio da F30 foi montado com o gesto escolhido: ignição ligada, motor parado, 3/4/5/6 pisadas
+até o fundo + pausa = P1/P2/P3/P4 (fábrica). Arquivos em `../bmw_proprio/`; motor em `../motor/bmw_f30.py`; detalhes e validação em
+`../motor/MOTOR.md` (seção BMW).
