@@ -133,11 +133,17 @@ python3 valida_polo.py "POLO ORIG.bin" saida/POLO_MULTIMAPA_PROPRIO.bin LISTA_PO
 * Mapas: 251 comutáveis (todos os pontos de leitura seguros), 247 comuns (inclui torque monitoring e limitadores de rotação e velocidade).
   Cópias P1..P3 de `[base, fim)` de cada mapa a partir de `0x3A5000` (mesmo alinhamento mod 4); tabelas de ponteiros em `0x3A4000`
   (4 × 0x400; P4 = zeros = fábrica).
-* **Gesto** (ignição ligada, motor parado): pedal `0xD0009CF0` ≥ 80 % e depois ≤ 10 % = 1 pisada; pausa de 1,5 s (STM_TIM0
-  `0xF0000210` a 90 MHz) aplica: 3/4/5/6 pisadas = P1/P2/P3/P4. rpm `0xD00000B2` ≥ 100 zera a contagem; pisado por 5 s cancela.
-  Rotina em `0x3A0100`, gancho no `movh.a a15,#0xd000` em `0x8036A132`, logo depois do firmware gravar o pedal.
-  RAM: tabela `0xD001D200` (251 palavras), estado `0xD001D600` (+0 cookie `'F301'`, +4 posição, +5 contagem, +6 pisado,
-  +7 posição aplicada, +8 tempo). A tabela só é recopiada quando a posição muda, e a troca só acontece com o motor parado.
+* **Gesto A — botão de modo de condução** (carro parado, acelerador solto): o modo que a DME usa para escolher os mapas de
+  SPORT/ECO (`0xD00088A0`, índice da tabela de saltos `0x80055FF4`: 0 = COMFORT, 1 = SPORT, 2 = ECO) muda a cada toque.
+  Cada troca conta 1 se vier ≥ 0,15 s depois da anterior (mais rápido = ruído, zera); 2 s sem troca aplica:
+  3/4/5/6 trocas = P1/P2/P3/P4. Velocidade `0xD0005B82` ≠ 0 ou pedal ≥ 10 % zera a contagem. Trocas de/para o valor 3
+  (SPORT temporário que a DME liga sozinha com pedal rápido, `0x802E0108..0x802E0260`) não contam.
+* **Gesto B — reserva, pedal** (ignição ligada, motor parado): pedal `0xD0009CF0` ≥ 80 % e depois ≤ 10 % = 1 pisada; pausa de
+  1,5 s aplica: 3/4/5/6 pisadas = P1/P2/P3/P4. rpm `0xD00000B2` ≥ 100 zera a contagem; pisado por 5 s cancela.
+* Relógio STM_TIM0 `0xF0000210` a 90 MHz. Rotina em `0x3A0100`, gancho no `movh.a a15,#0xd000` em `0x8036A132`, logo depois
+  do firmware gravar o pedal. RAM: tabela `0xD001D200` (251 palavras), estado `0xD001D600` (+0 cookie `'F302'`, +4 posição,
+  +5 contagem do pedal, +6 pisado, +7 posição aplicada, +8 tempo do pedal, +12 modo anterior, +13 contagem do botão,
+  +16 tempo da última troca de modo). A tabela só é recopiada quando a posição muda.
 * **Partida**: o startup zera só as 5 primeiras entradas da tabela de seções; a 6ª (`0xD0016550..0xD001F000`, onde está a RAM do
   multimapa) não. Gancho no `isync` em `0x800F8126` (`partida.py`, o mesmo laço nos 3 carros) zera `0xD001D200..0xD001D640`.
   A central sempre liga na P4.
@@ -148,8 +154,9 @@ python3 valida_polo.py "POLO ORIG.bin" saida/POLO_MULTIMAPA_PROPRIO.bin LISTA_PO
 |---|---|
 | [1] 394 pontos × (ponteiro 0, ponteiro ≠ 0): ponteiro 0 = mesmo resultado da instrução do ORI; cópia = endereço + delta; outros registradores intactos | 788/788 |
 | [2] rotina de partida com lixo na RAM: zera só a faixa, registradores preservados | 20/20 |
-| [3] rotina do gesto vs modelo em Python (RAM zerada, suja, com estado; pedal/rpm/relógio aleatórios, inclusive volta do relógio) | 12000/12000 |
-| [4] cenários a 10 ms: 3/4/5/6 pisadas = P1/P2/P3/P4; 1, 2 e 7 ignoradas; motor ligado ignora; segurar cancela | 10/10 |
+| [3] rotina dos gestos vs modelo em Python (RAM zerada, suja, com estado; modo/velocidade/pedal/rpm/relógio aleatórios, inclusive volta do relógio) | 12000/12000 |
+| [4a] pedal a 10 ms: 3/4/5/6 pisadas = P1/P2/P3/P4; 1, 2 e 7 ignoradas; motor ligado ignora; segurar cancela | 10/10 |
+| [4b] botão de modo a 10 ms: 3/4/5/6 trocas = P1/P2/P3/P4; 1, 2 e 7 ignoradas; carro andando, acelerador pisado, ruído rápido e modo 3 automático ignoram; uso normal depois não muda | 15/15 |
 | [5] 753 cópias idênticas à fábrica; nenhum byte alterado fora da área livre + 396 ganchos | ok |
 | [6] leitura real: a partir de cada ponto o firmware roda 150 instruções com ponteiro 0 e com a cópia P1; mesmos valores lidos do mapa, mesmos registradores de dados, e com a cópia nenhum byte do mapa original é lido | 394/394 |
 

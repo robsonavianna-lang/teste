@@ -6,11 +6,18 @@ O que faz (sem pacote de terceiros):
     P4 = fabrica (le o mapa original). Os outros 247 mapas da lista sao COMUNS a todas as posicoes.
   * 394 pontos do codigo que geram o endereco de um mapa comutavel viram `j stub`. O stub le um
     ponteiro na RAM: 0 = refaz a instrucao original (fabrica); != 0 = endereco da copia da posicao ativa.
-  * Gesto (o carro nao tem botao livre conhecido): IGNICAO LIGADA, MOTOR DESLIGADO, pisar o acelerador
-    ate o fim N vezes e esperar ~1,5 s:  3 = P1, 4 = P2, 5 = P3, 6 = P4 (fabrica). Outro numero e ignorado.
-    Com o motor girando (>= 100 rpm) nada muda. Pisar e segurar por 5 s cancela a contagem.
-    Sinais: pedal 0xD0009CF0 (4096 = 100 %), rpm 0xD00000B2 (1 rpm/bit), relogio STM_TIM0 (90 MHz).
-  * A rotina do gesto roda logo depois do firmware gravar o pedal (0x8036A130).
+  * Dois gestos escolhem a posicao (os dois funcionam; o que terminar por ultimo vale):
+    A) BOTAO DE MODO DE CONDUCAO, CARRO PARADO (velocidade == 0) E ACELERADOR SOLTO (< 10 %), motor ligado ou nao:
+       N trocas de modo (SPORT/COMFORT/ECO) com pelo menos 0,15 s entre elas e depois 2 s sem mexer:
+       3 = P1, 4 = P2, 5 = P3, 6 = P4 (fabrica). 1, 2 ou 7+ trocas sao ignoradas (uso normal do botao nao muda nada).
+       Troca mais rapida que 0,15 s (ruido) cancela a contagem. Carro andando ou acelerador pisado zera a contagem.
+       Trocas de/para o modo 3 (SPORT temporario que a DME liga sozinha numa pisada rapida) nao contam.
+       Sinais: modo usado pela DME 0xD00088A0 (escolhe os mapas de SPORT/ECO), velocidade 0xD0005B82.
+    B) RESERVA - PEDAL, MOTOR DESLIGADO (ignicao ligada): pisar o acelerador ate o fim N vezes e esperar ~1,5 s:
+       3 = P1, 4 = P2, 5 = P3, 6 = P4 (fabrica). Com o motor girando (>= 100 rpm) esse gesto nao conta.
+       Pisar e segurar por 5 s cancela. Sinais: pedal 0xD0009CF0 (4096 = 100 %), rpm 0xD00000B2 (1 rpm/bit).
+    Relogio: STM_TIM0 (90 MHz).
+  * A rotina dos gestos roda logo depois do firmware gravar o pedal (0x8036A130).
   * Na partida (logo depois do startup zerar a .bss, 0x800F8126) uma rotina zera a RAM do multimapa.
     A area usada (0xD001D200..0xD001D640) NAO e zerada pelo startup original, por isso o gancho.
     Consequencia: toda vez que a ECU liga, comeca na P4 (fabrica).
@@ -26,21 +33,26 @@ BASE = 0x80000000
 SW_ID = b"9VT9G40B"; TAM_ORI = 0x400000
 AREA_INI, AREA_FIM = 0x3A0000, 0x3FFB70     # flash livre (preenchida com 0xC3) medida na F30
 ROT_INI = 0x3A0000                          # zera a RAM do multimapa na partida
-ROT_ESTADO = 0x3A0100                       # gesto do pedal + troca da tabela de ponteiros
+ROT_ESTADO = 0x3A0100                       # gestos (botao de modo / pedal) + troca da tabela de ponteiros
 STUBS = 0x3A0800
 TABS = 0x3A4000; TAB_PASSO = 0x400          # 4 tabelas de ponteiros (uma por posicao)
 SLOTS = 0x3A5000                            # copias P1..P3
 RAM_TAB = 0xD001D200                        # 251 ponteiros (um por mapa comutavel)
-RAM_EST = 0xD001D600                        # +0 cookie, +4 posicao 0..3, +5 contagem, +6 pisado, +7 aplicada, +8 t_ultimo
+RAM_EST = 0xD001D600                        # +0 cookie, +4 posicao 0..3, +5 contagem pedal, +6 pisado, +7 aplicada,
+                                            # +8 t_ultimo pedal, +12 modo anterior, +13 contagem botao, +16 t_ultima troca de modo
 RAM_FIM = 0xD001D640
-COOKIE = 0x46333031                         # "F301"
+COOKIE = 0x46333032                         # "F302"
 GANCHO_INI = (0x800F8126, bytes.fromhex("0d00c004"))   # isync logo depois do laco que zera a .bss
 GANCHO_EST = (0x8036A132, bytes.fromhex("910000fd"))   # movh.a a15,#0xd000 logo depois de gravar o pedal
 SINAL_PEDAL, SINAL_RPM, STM_TIM0 = 0xD0009CF0, 0xD00000B2, 0xF0000210
 PEDAL_ALTO, PEDAL_BAIXO = 3277, 410         # 80 % e 10 % (histerese)
 RPM_PARADO = 100
+SINAL_MODO, SINAL_VEL = 0xD00088A0, 0xD0005B82   # modo de conducao (byte) e velocidade (u16) - achados no arquivo
+VEL_PARADO = 1                              # velocidade < 1 (== 0), igual ao criterio do launch control de fabrica
+MODO_AUTO = 3                               # modo 3 = SPORT temporario que a DME liga sozinha (pisada rapida): nao conta
 STM_HZ = 90_000_000
 PAUSA, SEGURA = int(1.5 * STM_HZ), 5 * STM_HZ
+PAUSA_MODO, TROCA_MIN = 2 * STM_HZ, int(0.15 * STM_HZ)
 N_POS, N_SLOTS, FABRICA = 4, 3, 3           # FABRICA = indice (0..3) da posicao de fabrica (P4)
 
 
@@ -59,18 +71,48 @@ def mov_d_a(d, a):   # mov.d dX,aY (16 bits) + nop (16 bits)
 def rot_estado(volta, nmapas):
     hE, lE = hl(RAM_EST); hC, lC = hl(COOKIE); hP, lP = hl(SINAL_PEDAL)
     hPA, lPA = hl(PAUSA); hS, lS = hl(SEGURA); hT, lT = hl(BASE + TABS); hR, lR = hl(RAM_TAB)
+    hM, lM = hl(SINAL_MODO); hV, lV = hl(SINAL_VEL); hPB, lPB = hl(PAUSA_MODO); hMI, lMI = hl(TROCA_MIN)
     return [
-        "lea a10,[a10]-32",
+        "lea a10,[a10]-40",
         "st.a [a10]0,a2", "st.a [a10]4,a3", "st.w [a10]8,d0", "st.w [a10]12,d1", "st.w [a10]16,d2",
-        "st.w [a10]20,d3", "st.w [a10]24,d4",
+        "st.w [a10]20,d3", "st.w [a10]24,d4", "st.w [a10]28,d5", "st.w [a10]32,d6",
         f"movh.a a2,#{hE:#x}", f"lea a2,[a2]{lE}",
         f"ld.w d4,{STM_TIM0:#x}",                                   # d4 = relogio
+        f"movh.a a3,#{hM:#x}", f"ld.bu d5,[a3]{lM}",                # d5 = modo de conducao atual
         "ld.w d0,[a2]0", f"movh d1,#{hC:#x}", f"addi d1,d1,#{lC}",
         "jeq d0,d1,Lok",
-        # RAM sem o cookie: comeca na fabrica, contagem zerada, forca recopiar a tabela
+        # RAM sem o cookie: comeca na fabrica, contagens zeradas, forca recopiar a tabela
         "st.w [a2]0,d1", f"mov d0,#{FABRICA}", "st.b [a2]4,d0", "mov d0,#0", "st.b [a2]5,d0", "st.b [a2]6,d0",
-        "mov d0,#255", "st.b [a2]7,d0", "st.w [a2]8,d4",
+        "st.b [a2]13,d0", "mov d0,#255", "st.b [a2]7,d0", "st.w [a2]8,d4", "st.b [a2]12,d5", "st.w [a2]16,d4",
         "Lok:",
+        # ---- gesto A: botao de modo de conducao com o carro parado
+        f"movh.a a3,#{hV:#x}", f"ld.hu d0,[a3]{lV}",                # d0 = velocidade
+        "ld.bu d1,[a2]12", "st.b [a2]12,d5",                         # d1 = modo anterior; guarda o atual
+        f"mov d2,#{VEL_PARADO}", "jge.u d0,d2,LBzera",
+        f"movh.a a3,#{hP:#x}", f"ld.h d0,[a3]{lP}",                 # d0 = pedal
+        f"mov d2,#{PEDAL_BAIXO}", "jlt d0,d2,LBparado",
+        "LBzera:",
+        "mov d0,#0", "st.b [a2]13,d0", "j LA",                       # andando ou acelerando: zera a contagem
+        "LBparado:",
+        "ld.w d2,[a2]16", "sub d3,d4,d2",                            # d3 = tempo desde a ultima troca de modo
+        "ld.bu d0,[a2]13",
+        "jeq d1,d5,LBigual",
+        f"jeq d1,#{MODO_AUTO},LBigual", f"jeq d5,#{MODO_AUTO},LBigual",   # SPORT temporario automatico: nao conta
+        "st.w [a2]16,d4",                                            # o modo mudou
+        "jeq d0,#0,LBconta",
+        f"movh d2,#{hMI:#x}", f"addi d2,d2,#{lMI}", "jge.u d3,d2,LBconta",
+        "mov d0,#0", "st.b [a2]13,d0", "j LA",                       # troca rapida demais (ruido): cancela
+        "LBconta:",
+        "addi d0,d0,#1", "jlt.u d0,#15,LBc", "mov d0,#15",
+        "LBc:", "st.b [a2]13,d0", "j LA",
+        "LBigual:",
+        "jeq d0,#0,LA",
+        f"movh d2,#{hPB:#x}", f"addi d2,d2,#{lPB}", "jlt.u d3,d2,LA",
+        "mov d2,#0", "st.b [a2]13,d2",                               # pausa: aplica e zera a contagem
+        "addi d0,d0,#-3", "jge.u d0,#4,LA",                          # 3..6 trocas -> posicao 0..3
+        "st.b [a2]4,d0",
+        "LA:",
+        # ---- gesto B (reserva): pedal com o motor desligado
         f"ld.h d0,{SINAL_RPM:#x}", f"mov d1,#{RPM_PARADO}",
         "jlt.u d0,d1,Lparado",
         "mov d0,#0", "st.b [a2]5,d0", "st.b [a2]6,d0", "j Lapl",          # motor girando: zera o gesto
@@ -104,7 +146,7 @@ def rot_estado(volta, nmapas):
         "Lcp:", "ld.w d0,[a3]0", "st.w [a2]0,d0", "lea a3,[a3]4", "lea a2,[a2]4", "addi d1,d1,#-1", "jne d1,#0,Lcp",
         "Lfim:",
         "ld.a a2,[a10]0", "ld.a a3,[a10]4", "ld.w d0,[a10]8", "ld.w d1,[a10]12", "ld.w d2,[a10]16",
-        "ld.w d3,[a10]20", "ld.w d4,[a10]24", "lea a10,[a10]32",
+        "ld.w d3,[a10]20", "ld.w d4,[a10]24", "ld.w d5,[a10]28", "ld.w d6,[a10]32", "lea a10,[a10]40",
         "movh.a a15,#0xd000",                                          # instrucao original
         f"j {volta:#x}"]
 
@@ -190,7 +232,7 @@ def construir(ori_path, csv_path, saida, sitios_json):
     cod, _ = tcasm.assemble(partida.rotina(RAM_TAB, RAM_FIM, GANCHO_INI[0] + 4), BASE + ROT_INI); assert len(cod) <= ROT_ESTADO - ROT_INI
     poe(ROT_INI, cod, "rotina de partida (zera a RAM do multimapa)"); gancho(GANCHO_INI[0], ROT_INI, "gancho da partida")
     cod, lab = tcasm.assemble(rot_estado(GANCHO_EST[0] + 4, len(ordem)), BASE + ROT_ESTADO); assert len(cod) <= STUBS - ROT_ESTADO
-    poe(ROT_ESTADO, cod, "rotina do gesto do pedal"); gancho(GANCHO_EST[0], ROT_ESTADO, "gancho do gesto (depois de gravar o pedal)")
+    poe(ROT_ESTADO, cod, "rotina dos gestos (botao de modo / pedal)"); gancho(GANCHO_EST[0], ROT_ESTADO, "gancho dos gestos (depois de gravar o pedal)")
     # --- stubs
     cur = STUBS
     for s in sitios:
@@ -207,13 +249,22 @@ def construir(ori_path, csv_path, saida, sitios_json):
            "pontos_de_leitura_trocados": len(sitios),
            "pontos_extras_alem_do_inicio_do_mapa": [{"pc": hex(s["pc"]), "instrucao": s["texto"], "mapa": rows[s["mapa"]]["Name"],
                                                      "delta": s["delta"]} for s in sitios if s["origem"] != "inicio_do_mapa"],
-           "gesto": {"condicao": f"rpm < {RPM_PARADO} (motor desligado, ignicao ligada)",
-                     "pisada": f"pedal >= {PEDAL_ALTO} (80 %) e depois <= {PEDAL_BAIXO} (10 %)",
-                     "pausa_para_aplicar_s": PAUSA / STM_HZ, "segurar_cancela_s": SEGURA / STM_HZ,
-                     "pisadas": {"3": "P1", "4": "P2", "5": "P3", "6": "P4 (fabrica)"},
-                     "posicao_ao_ligar": "P4 (fabrica)"},
-           "sinais": {"pedal": hex(SINAL_PEDAL), "rpm": hex(SINAL_RPM), "relogio": f"STM_TIM0 {STM_TIM0:#x} @ {STM_HZ} Hz"},
-           "ganchos": {"partida": hex(GANCHO_INI[0]), "gesto": hex(GANCHO_EST[0])},
+           "gestos": {
+               "A_botao_de_modo": {"condicao": f"carro parado (velocidade == 0) e acelerador solto (< {PEDAL_BAIXO} = 10 %), motor ligado ou desligado",
+                                   "nao_conta": f"trocas de/para o modo {MODO_AUTO} (SPORT temporario automatico da DME)",
+                                   "toque": "cada troca de modo de conducao (SPORT/COMFORT/ECO) conta 1",
+                                   "intervalo_minimo_entre_trocas_s": TROCA_MIN / STM_HZ,
+                                   "troca_mais_rapida": "cancela a contagem (ruido)",
+                                   "pausa_para_aplicar_s": PAUSA_MODO / STM_HZ,
+                                   "trocas": {"3": "P1", "4": "P2", "5": "P3", "6": "P4 (fabrica)"},
+                                   "ignorado": "1, 2 ou 7+ trocas; carro andando ou acelerador pisado zera a contagem"},
+               "B_reserva_pedal": {"condicao": f"rpm < {RPM_PARADO} (motor desligado, ignicao ligada)",
+                                   "pisada": f"pedal >= {PEDAL_ALTO} (80 %) e depois <= {PEDAL_BAIXO} (10 %)",
+                                   "pausa_para_aplicar_s": PAUSA / STM_HZ, "segurar_cancela_s": SEGURA / STM_HZ,
+                                   "pisadas": {"3": "P1", "4": "P2", "5": "P3", "6": "P4 (fabrica)"}},
+               "posicao_ao_ligar": "P4 (fabrica)"},
+           "sinais": {"modo_de_conducao": hex(SINAL_MODO), "velocidade": hex(SINAL_VEL), "pedal": hex(SINAL_PEDAL), "rpm": hex(SINAL_RPM), "relogio": f"STM_TIM0 {STM_TIM0:#x} @ {STM_HZ} Hz"},
+           "ganchos": {"partida": hex(GANCHO_INI[0]), "gestos": hex(GANCHO_EST[0])},
            "ram": {"tabela": hex(RAM_TAB), "estado": hex(RAM_EST), "fim": hex(RAM_FIM)},
            "mapas_comuns_que_dividem_bytes_com_um_comutavel": comuns_tocados,
            "regioes": [{"off": hex(a), "len": n, "o_que": r} for a, n, r in log if n > 4 and not r.startswith(("copia P", "stub"))]}

@@ -91,3 +91,9 @@ Por isso **todo endereço da tabela "Variáveis de processo" acima que veio de `
 ### Conclusão
 - Botão **certo** só pelo arquivo: o **botão de modo de condução** (`0xD00088A0` muda a cada toque) + carro parado (`0xD0005B82 == 0`).
 - **Freio e alavanca do piloto: só com datalog** no carro (caminho A acima).
+
+## Montado (gesto 2 — botão de modo)
+O bin da F30 agora troca de posição pelo **botão de modo de condução com o carro parado** (3/4/5/6 trocas = P1/P2/P3/P4),
+com o gesto do pedal (motor desligado) mantido como reserva. Proteções: acelerador pisado ou carro andando zera a contagem;
+trocas de/para o modo 3 (SPORT temporário automático) não contam; trocas com menos de 0,15 s entre elas são ruído.
+Detalhes em `../motor/MOTOR.md` (seção BMW) e `../bmw_proprio/LEIA-ME.md`.

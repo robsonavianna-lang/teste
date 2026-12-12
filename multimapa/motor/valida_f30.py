@@ -3,10 +3,12 @@
  1) cada ponto de leitura (394): ponteiro 0 => resultado IGUAL ao da instrucao original do ORI;
     ponteiro != 0 => endereco da copia (+ delta); nenhum outro registrador muda; volta para pc+4
  2) rotina de partida: zera exatamente a RAM do multimapa, nada fora dela, registradores preservados
- 3) rotina do gesto vs modelo em Python: sequencias aleatorias de pedal/rpm/relogio (RAM zerada, suja, com estado),
-    tabela de ponteiros na RAM, a15 = 0xD0000000 (instrucao original), registradores preservados
- 4) cenarios do gesto em tempo real (chamada a cada 10 ms): 3/4/5/6 pisadas -> P1/P2/P3/P4, motor ligado ignora,
-    contagem errada ignora, segurar cancela
+ 3) rotina dos gestos vs modelo em Python: sequencias aleatorias de modo de conducao/velocidade/pedal/rpm/relogio
+    (RAM zerada, suja, com estado), tabela de ponteiros na RAM, a15 = 0xD0000000 (instrucao original), registradores preservados
+ 4) cenarios em tempo real (chamada a cada 10 ms):
+    botao de modo com o carro parado: 3/4/5/6 trocas -> P1/P2/P3/P4; 1, 2, 7 trocas, carro andando, acelerador pisado,
+    ruido rapido e o modo 3 automatico (pisada rapida) ignoram;
+    pedal (reserva): 3/4/5/6 pisadas -> P1/P2/P3/P4, motor ligado ignora, contagem errada ignora, segurar cancela
  5) copias == dados de fabrica, tabelas, bytes alterados so na area livre + ganchos
  6) leitura REAL: a partir de cada ponto, o codigo do ORI segue rodando (150 instrucoes do firmware) com ponteiro 0 e com a copia P1:
     os valores lidos do mapa e os registradores de dados tem que ser iguais, e com a copia nenhum byte do mapa
@@ -89,10 +91,23 @@ def main(ori_p, out_p, sit_p):
     # ------------------------------------------------------------ 3) rotina do gesto vs modelo
     def modelo():
         st = {"ok": False}
-        def passo(pedal, rpm, t, ram_valida):
+        def passo(pedal, rpm, t, ram_valida, modo=0, vel=0):
+            modo &= 0xFF; vel &= 0xFFFF
             if not st.get("ok") and not ram_valida:
-                st.update(ok=True, pos=M.FABRICA, cnt=0, pis=0, t=t)
-            if (rpm & 0xFFFFFFFF) >= M.RPM_PARADO:
+                st.update(ok=True, pos=M.FABRICA, cnt=0, pis=0, t=t, modo=modo, cntb=0, tb=t)
+            ant = st["modo"]; st["modo"] = modo                      # gesto A: botao de modo, carro parado
+            if vel >= M.VEL_PARADO or pedal >= M.PEDAL_BAIXO:
+                st["cntb"] = 0
+            else:
+                dtb = (t - st["tb"]) & 0xFFFFFFFF
+                if ant != modo and M.MODO_AUTO not in (ant, modo):
+                    st["tb"] = t
+                    if st["cntb"] and dtb < M.TROCA_MIN: st["cntb"] = 0
+                    else: st["cntb"] = min(st["cntb"] + 1, 15)
+                elif st["cntb"] and dtb >= M.PAUSA_MODO:
+                    c = st["cntb"] - 3; st["cntb"] = 0
+                    if 0 <= c < 4: st["pos"] = c
+            if (rpm & 0xFFFFFFFF) >= M.RPM_PARADO:                    # gesto B: pedal, motor desligado
                 st["cnt"] = 0; st["pis"] = 0
             else:
                 dt = (t - st["t"]) & 0xFFFFFFFF
@@ -107,8 +122,9 @@ def main(ori_p, out_p, sit_p):
             st["pos"] &= 3
             return dict(st)
         return passo, st
-    def roda_gesto(uc, pedal, rpm, t, rnd):
+    def roda_gesto(uc, pedal, rpm, t, rnd, modo=0, vel=0):
         uc.mem_write(M.SINAL_PEDAL, struct.pack("<h", pedal)); uc.mem_write(M.SINAL_RPM, struct.pack("<h", rpm))
+        uc.mem_write(M.SINAL_MODO, bytes([modo & 0xFF])); uc.mem_write(M.SINAL_VEL, struct.pack("<H", vel & 0xFFFF))
         uc.mem_write(M.STM_TIM0, struct.pack("<I", t & 0xFFFFFFFF))
         ini = regs_aleatorios(rnd)
         for k, v in ini.items(): uc.reg_write(R[k], v)
@@ -123,23 +139,29 @@ def main(ori_p, out_p, sit_p):
         valida = False
         if modo == 2:   # estado valido preexistente (ex.: reset a quente)
             p0, c0, s0 = rnd.randrange(4), rnd.randrange(8), rnd.randrange(2)
-            uc.mem_write(M.RAM_EST, struct.pack("<IBBBBI", M.COOKIE, p0, c0, s0, p0, t))
+            m0, cb0, tb0 = rnd.randrange(4), rnd.randrange(8), (t - rnd.randrange(400_000_000)) & 0xFFFFFFFF
+            uc.mem_write(M.RAM_EST, struct.pack("<IBBBBIBBBBI", M.COOKIE, p0, c0, s0, p0, t, m0, cb0, 0, 0, tb0))
             uc.mem_write(M.RAM_TAB, b"".join(struct.pack("<I", x) for x in tab[p0]))
-            st.update(ok=True, pos=p0, cnt=c0, pis=s0, t=t); valida = True
+            st.update(ok=True, pos=p0, cnt=c0, pis=s0, t=t, modo=m0, cntb=cb0, tb=tb0); valida = True
+        modo = rnd.randrange(4)
         for k in range(200):
-            t = (t + rnd.choice([rnd.randrange(1, 2_000_000), rnd.randrange(50_000_000, 200_000_000), rnd.randrange(1, 600_000_000)])) & 0xFFFFFFFF
+            t = (t + rnd.choice([rnd.randrange(1, 2_000_000), rnd.randrange(10_000_000, 20_000_000), rnd.randrange(50_000_000, 200_000_000),
+                                 rnd.randrange(1, 600_000_000)])) & 0xFFFFFFFF
             pedal = rnd.choice([0, 100, 409, 410, 411, 2000, 3276, 3277, 4096, 0x7FFF, -5, rnd.randrange(-32768, 32768)])
             rpm = rnd.choice([0, 0, 0, 50, 99, 100, 101, 800, 3000, -1])
-            ruim, a15, pc = roda_gesto(uc, pedal, rpm, t, rnd)
-            e = passo(pedal, rpm, t, valida); total += 1
-            m = uc.mem_read(M.RAM_EST, 12)
+            if rnd.random() < 0.5: modo = rnd.choice([0, 1, 2, 3, 3, modo ^ 1, rnd.randrange(256)])
+            vel = rnd.choice([0, 0, 0, 0, 1, 2, 5, 300, 0xFFFF, rnd.randrange(0x10000)])
+            ruim, a15, pc = roda_gesto(uc, pedal, rpm, t, rnd, modo, vel)
+            e = passo(pedal, rpm, t, valida, modo, vel); total += 1
+            m = uc.mem_read(M.RAM_EST, 20)
             tabr = [u32(uc.mem_read(M.RAM_TAB + 4 * i, 4), 0) for i in range(nm)]
             if (m[4], m[5], m[6]) != (e["pos"], e["cnt"], e["pis"]) or u32(m, 8) != e["t"] or tabr != tab[e["pos"]] \
+                    or (m[12], m[13], u32(m, 16)) != (e["modo"], e["cntb"], e["tb"]) \
                     or a15 != 0xD0000000 or ruim or pc != M.GANCHO_EST[0] + 4:
                 erros += 1
                 if erros < 6: print("FALHA gesto", rodada, k, pedal, rpm, list(m), e, hex(a15), ruim)
     falhas += erros
-    print(f"[3] rotina do gesto: {total - erros}/{total} passos iguais ao modelo (RAM zerada/suja/com estado); tabela, a15 e registradores ok")
+    print(f"[3] rotina dos gestos: {total - erros}/{total} passos iguais ao modelo (RAM zerada/suja/com estado); tabela, a15 e registradores ok")
 
     # ------------------------------------------------------------ 4) cenarios em tempo real
     def cenario(pisadas, rpm=0, segura=False, pos_ini=None):
@@ -159,7 +181,45 @@ def main(ori_p, out_p, sit_p):
         pos, tabr = cenario(p, rpm, seg)
         if pos == esp and tabr == tab[esp]: ok += 1
         else: falhas += 1; print("FALHA cenario", p, rpm, seg, pos, esp)
-    print(f"[4] cenarios: {ok}/{len(casos)} ok (3/4/5/6 pisadas = P1/P2/P3/P4; 1, 2 e 7 ignoradas; motor ligado ignora; segurar cancela)")
+    print(f"[4a] pedal (reserva): {ok}/{len(casos)} ok (3/4/5/6 pisadas = P1/P2/P3/P4; 1, 2 e 7 ignoradas; motor ligado ignora; segurar cancela)")
+
+    def cenario_modo(passos, pos_ini=None):
+        """passos = lista de (n_trocas, intervalo_s, velocidade, rpm); entre um e outro 3 s parado. Chamada a cada 10 ms."""
+        uc = novo(out); t = 987654321; dt = M.STM_HZ // 100; modo = 0
+        uc.mem_write(M.RAM_TAB, bytes(M.RAM_FIM - M.RAM_TAB))
+        def anda(n, vel, rpm, pedal=0):
+            nonlocal t
+            for _ in range(n): roda_gesto(uc, pedal, rpm, t, rnd, modo, vel); t += dt
+        anda(100, 0, 800)
+        for passo in passos:
+            if passo[0] == "kick":                                  # pisada rapida parado: a DME poe o modo 3 e volta
+                for _ in range(passo[1]):
+                    base = modo; modo = M.MODO_AUTO; anda(20, 0, 3000, 4096); anda(10, 0, 3000, 0)
+                    modo = base; anda(50, 0, 800, 0)
+                anda(300, 0, 800); continue
+            trocas, intervalo, vel, rpm = passo[:4]; pedal = passo[4] if len(passo) > 4 else 0
+            for _ in range(trocas):
+                modo ^= 1                                            # COMFORT <-> SPORT
+                anda(max(1, int(intervalo * 100)), vel, rpm, pedal)
+            anda(300, vel, rpm)
+        return uc.mem_read(M.RAM_EST + 4, 1)[0], [u32(uc.mem_read(M.RAM_TAB + 4 * i, 4), 0) for i in range(nm)]
+    casos_m = [([(3, .4, 0, 800)], 0), ([(4, .4, 0, 800)], 1), ([(5, .4, 0, 0)], 2), ([(6, .4, 0, 800)], 3),
+               ([(1, .4, 0, 800)], 3), ([(2, .4, 0, 800)], 3), ([(7, .4, 0, 800)], 3),
+               ([(3, .4, 25, 2000)], 3),                                  # carro andando: ignora
+               ([(6, .01, 0, 800)], 3),                                   # trocas a cada 10 ms (ruido): ignora
+               ([(3, .4, 0, 800), (6, .4, 0, 800)], 3),                   # P1 e depois volta para a fabrica
+               ([(3, .4, 0, 800), (1, .4, 0, 800), (2, .4, 0, 800)], 0),  # uso normal depois nao muda a posicao
+               ([(5, .4, 0, 800), (4, 1.5, 0, 800)], 1),                  # P3 e depois P2 com toques lentos (1,5 s)
+               ([(4, .4, 0, 2500, 3000)], 3),                             # acelerando (pedal 73 %): ignora
+               ([("kick", 5)], 3),                                        # 5 pisadas rapidas parado (modo 3 automatico): ignora
+               ([(3, .4, 0, 800), ("kick", 4)], 0)]                       # P1 e depois pisadas: continua P1
+    okm = 0
+    for passos, esp in casos_m:
+        pos, tabr = cenario_modo(passos)
+        if pos == esp and tabr == tab[esp]: okm += 1
+        else: falhas += 1; print("FALHA cenario modo", passos, pos, esp)
+    print(f"[4b] botao de modo: {okm}/{len(casos_m)} ok (3/4/5/6 trocas = P1/P2/P3/P4; 1, 2 e 7 ignoradas; carro andando ignora; "
+          f"ruido rapido ignora; acelerando ignora; SPORT automatico (modo 3) ignora; uso normal depois nao muda)")
 
     # ------------------------------------------------------------ 5) copias, tabelas e bytes alterados
     ok = n = 0

@@ -1,7 +1,7 @@
 {
  "sha1_ori": "f7a2645132d76efd063ac90ddae6eab60d59b541",
- "sha1_saida": "7eb661bbd3b9f1b96954e2d5c0598a375d5caa32",
- "bytes_alterados": 165682,
+ "sha1_saida": "b9b486bde1b0fdf2dd5b7602d3e09d811b888e90",
+ "bytes_alterados": 165882,
  "mapas_comutaveis": 251,
  "mapas_comuns": 247,
  "posicoes": 4,
@@ -92,27 +92,46 @@
    "delta": 1
   }
  ],
- "gesto": {
-  "condicao": "rpm < 100 (motor desligado, ignicao ligada)",
-  "pisada": "pedal >= 3277 (80 %) e depois <= 410 (10 %)",
-  "pausa_para_aplicar_s": 1.5,
-  "segurar_cancela_s": 5.0,
-  "pisadas": {
-   "3": "P1",
-   "4": "P2",
-   "5": "P3",
-   "6": "P4 (fabrica)"
+ "gestos": {
+  "A_botao_de_modo": {
+   "condicao": "carro parado (velocidade == 0) e acelerador solto (< 410 = 10 %), motor ligado ou desligado",
+   "nao_conta": "trocas de/para o modo 3 (SPORT temporario automatico da DME)",
+   "toque": "cada troca de modo de conducao (SPORT/COMFORT/ECO) conta 1",
+   "intervalo_minimo_entre_trocas_s": 0.15,
+   "troca_mais_rapida": "cancela a contagem (ruido)",
+   "pausa_para_aplicar_s": 2.0,
+   "trocas": {
+    "3": "P1",
+    "4": "P2",
+    "5": "P3",
+    "6": "P4 (fabrica)"
+   },
+   "ignorado": "1, 2 ou 7+ trocas; carro andando ou acelerador pisado zera a contagem"
+  },
+  "B_reserva_pedal": {
+   "condicao": "rpm < 100 (motor desligado, ignicao ligada)",
+   "pisada": "pedal >= 3277 (80 %) e depois <= 410 (10 %)",
+   "pausa_para_aplicar_s": 1.5,
+   "segurar_cancela_s": 5.0,
+   "pisadas": {
+    "3": "P1",
+    "4": "P2",
+    "5": "P3",
+    "6": "P4 (fabrica)"
+   }
   },
   "posicao_ao_ligar": "P4 (fabrica)"
  },
  "sinais": {
+  "modo_de_conducao": "0xd00088a0",
+  "velocidade": "0xd0005b82",
   "pedal": "0xd0009cf0",
   "rpm": "0xd00000b2",
   "relogio": "STM_TIM0 0xf0000210 @ 90000000 Hz"
  },
  "ganchos": {
   "partida": "0x800f8126",
-  "gesto": "0x8036a132"
+  "gestos": "0x8036a132"
  },
  "ram": {
   "tabela": "0xd001d200",
@@ -163,8 +182,8 @@
   },
   {
    "off": "0x3a0100",
-   "len": 404,
-   "o_que": "rotina do gesto do pedal"
+   "len": 604,
+   "o_que": "rotina dos gestos (botao de modo / pedal)"
   }
  ]
 }
