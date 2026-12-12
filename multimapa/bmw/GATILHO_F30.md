@@ -97,3 +97,18 @@ O bin da F30 agora troca de posição pelo **botão de modo de condução com o 
 com o gesto do pedal (motor desligado) mantido como reserva. Proteções: acelerador pisado ou carro andando zera a contagem;
 trocas de/para o modo 3 (SPORT temporário automático) não contam; trocas com menos de 0,15 s entre elas são ruído.
 Detalhes em `../motor/MOTOR.md` (seção BMW) e `../bmw_proprio/LEIA-ME.md`.
+
+## Freio — segunda busca (dez/2026), com a0 corrigido
+- **Entradas por fio:** todas as leituras de pino de entrada do código foram listadas (portas P1, P3, P6, P7, P8). Nenhuma tem cara de
+  interruptor de freio duplo (BLS + BLTS, como na E90):
+  - P1.0/P1.2/P1.3/P1.15, P6.14/P6.15, P7.0/P7.5 (rotina `0x803228FE`): o trio P6.14 + P6.15 + P7.0 é lido junto em
+    `0x802FFF42..0x80300478`, mas junto com um sinal de rede de vários estados (`0xD0003BD6`) e saídas em `0xC00009A8` —
+    parece diagnóstico/acionamento de componente, não freio;
+  - P7.6 + P7.7 (`0xD0001229` b0/b1, rotina `0x80355278`): lidos como um número de 2 bits comparado com calibração e com
+    debounce (`0x80304B06`) → parece código de variante/diagnóstico, não freio;
+  - P3/P8 (`0x802FB6F0..`): sensores de rotação/fase.
+- **Launch control:** com o a0 certo, a função `0x80245D2C` **não** olha o freio (no câmbio automático o freio do launch fica com o
+  câmbio). `0xD001C320` é estado do próprio launch; `0xD000ADE4` b3 é checagem de código de variante.
+- **Conclusão:** o freio chega pela **rede** (provavelmente do DSC), entre ~176 mensagens sem ID. Os sinais de rede são lidos
+  por funções de conversão (ex.: `0x8036A702`, `0x80371472`, `0x8035D326`) que copiam para variáveis da aplicação; sem
+  nomes nem IDs, não dá para dizer qual é o freio. Fecha com um log no carro (pisar/soltar o freio e ver qual muda).
